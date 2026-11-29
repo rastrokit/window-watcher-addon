@@ -28,30 +28,20 @@ const ruleFields: readonly AddonSettingsField[] = [
   },
 ]
 
-const convertModalFields: readonly AddonSettingsField[] = [
-  {
-    id: 'targetTask',
-    type: 'task-reference',
-    label: 'Tarefa de destino para o apontamento',
-    includeMetadata: true,
-    required: true,
-  },
-]
-
 export function createWindowWatcherTab(): AddonSettingsTab {
   return {
     id: 'watcher',
     kind: 'capability',
     label: 'Window Watcher',
     description:
-      'Captura local da janela ativa para sugerir blocos de apontamento no fechamento do dia.',
+      'Configuração e status da captura local da janela ativa para sugestões automáticas.',
     requiresAuth: false,
     groups: [
       {
-        id: 'live-capture',
-        label: 'Captura e Janela Ativa Agora',
+        id: 'status-and-privacy',
+        label: 'Status e Privacidade',
         description:
-          'Controle a captura em segundo plano e acompanhe a janela em foco no momento.',
+          'Acompanhe se a captura está operando e ajuste filtros de privacidade.',
         fields: [
           {
             id: 'enabled',
@@ -62,16 +52,11 @@ export function createWindowWatcherTab(): AddonSettingsTab {
           {
             id: 'activeWindowNow',
             type: 'operational-list',
-            label: 'Janela Ativa Agora',
+            label: 'Status da Janela em Foco',
             description:
-              'Mostra o aplicativo em foco e permite encerrar o bloco atual ou ignorar o app.',
+              'Diagnóstico em tempo real do aplicativo em foco (use para conferir ou ignorar um app).',
             providerId: 'window-watcher.active-now',
             actions: [
-              {
-                id: 'flush-current-block',
-                label: 'Encerrar Bloco Agora',
-                variant: 'default',
-              },
               {
                 id: 'ignore-app',
                 label: 'Ignorar este App',
@@ -106,42 +91,10 @@ export function createWindowWatcherTab(): AddonSettingsTab {
         ],
       },
       {
-        id: 'captured-history',
-        label: 'Janelas Capturadas Recentemente',
-        description:
-          'Sessões capturadas localmente que podem ser transformadas em apontamento ou descartadas.',
-        fields: [
-          {
-            id: 'recentWindows',
-            type: 'operational-list',
-            label: 'Sessões Capturadas',
-            description:
-              'Converta qualquer bloco capturado em uma sugestão/apontamento ou ignore o aplicativo.',
-            providerId: 'window-watcher.recent-sessions',
-            actions: [
-              {
-                id: 'convert-to-entry',
-                label: 'Transformar em Apontamento',
-                variant: 'default',
-                fields: convertModalFields,
-              },
-              {
-                id: 'ignore-app',
-                label: 'Ignorar App',
-                variant: 'outline',
-              },
-              {
-                id: 'dismiss-session',
-                label: 'Descartar',
-                variant: 'destructive',
-              },
-            ],
-          },
-        ],
-      },
-      {
         id: 'automation-rules',
         label: 'Regras de Associação Automática',
+        description:
+          'Blocos capturados que corresponderem às regras geram sugestões direto na tela de Apontamentos.',
         fields: [
           {
             id: 'defaultDestination',
