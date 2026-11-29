@@ -28,6 +28,16 @@ const ruleFields: readonly AddonSettingsField[] = [
   },
 ]
 
+const convertModalFields: readonly AddonSettingsField[] = [
+  {
+    id: 'targetTask',
+    type: 'task-reference',
+    label: 'Tarefa de destino para o apontamento',
+    includeMetadata: true,
+    required: true,
+  },
+]
+
 export function createWindowWatcherTab(): AddonSettingsTab {
   return {
     id: 'watcher',
@@ -38,14 +48,36 @@ export function createWindowWatcherTab(): AddonSettingsTab {
     requiresAuth: false,
     groups: [
       {
-        id: 'capture',
-        label: 'Captura e Privacidade',
+        id: 'live-capture',
+        label: 'Captura e Janela Ativa Agora',
+        description:
+          'Controle a captura em segundo plano e acompanhe a janela em foco no momento.',
         fields: [
           {
             id: 'enabled',
             type: 'boolean',
             label: 'Ativar captura de janela ativa',
             defaultValue: true,
+          },
+          {
+            id: 'activeWindowNow',
+            type: 'operational-list',
+            label: 'Janela Ativa Agora',
+            description:
+              'Mostra o aplicativo em foco e permite encerrar o bloco atual ou ignorar o app.',
+            providerId: 'window-watcher.active-now',
+            actions: [
+              {
+                id: 'flush-current-block',
+                label: 'Encerrar Bloco Agora',
+                variant: 'default',
+              },
+              {
+                id: 'ignore-app',
+                label: 'Ignorar este App',
+                variant: 'outline',
+              },
+            ],
           },
           {
             id: 'minBlockMinutes',
@@ -71,6 +103,46 @@ export function createWindowWatcherTab(): AddonSettingsTab {
               'Lista separada por vírgula. Ex.: whatsapp,spotify,1password',
             defaultValue: 'whatsapp,spotify,1password,bitwarden',
           },
+        ],
+      },
+      {
+        id: 'captured-history',
+        label: 'Janelas Capturadas Recentemente',
+        description:
+          'Sessões capturadas localmente que podem ser transformadas em apontamento ou descartadas.',
+        fields: [
+          {
+            id: 'recentWindows',
+            type: 'operational-list',
+            label: 'Sessões Capturadas',
+            description:
+              'Converta qualquer bloco capturado em uma sugestão/apontamento ou ignore o aplicativo.',
+            providerId: 'window-watcher.recent-sessions',
+            actions: [
+              {
+                id: 'convert-to-entry',
+                label: 'Transformar em Apontamento',
+                variant: 'default',
+                fields: convertModalFields,
+              },
+              {
+                id: 'ignore-app',
+                label: 'Ignorar App',
+                variant: 'outline',
+              },
+              {
+                id: 'dismiss-session',
+                label: 'Descartar',
+                variant: 'destructive',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'automation-rules',
+        label: 'Regras de Associação Automática',
+        fields: [
           {
             id: 'defaultDestination',
             type: 'task-reference',

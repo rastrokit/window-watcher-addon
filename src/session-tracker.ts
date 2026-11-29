@@ -14,6 +14,13 @@ export interface WindowSessionTrackerConfig {
   readonly mergeGapSeconds: number
 }
 
+export interface ActiveBlockSnapshot {
+  readonly appName: string
+  readonly windowTitle: string
+  readonly startedAtMs: number
+  readonly lastSeenAtMs: number
+}
+
 interface ActiveBlockState {
   appName: string
   windowTitle: string
@@ -30,6 +37,17 @@ export class WindowSessionTracker {
   private isIdle = false
 
   constructor(private config: WindowSessionTrackerConfig) {}
+
+  getCurrentBlock(): ActiveBlockSnapshot | null {
+    if (this.currentBlock === null) return null
+
+    return {
+      appName: this.currentBlock.appName,
+      windowTitle: this.currentBlock.windowTitle,
+      startedAtMs: this.currentBlock.startedAtMs,
+      lastSeenAtMs: this.currentBlock.lastSeenAtMs,
+    }
+  }
 
   updateConfig(config: WindowSessionTrackerConfig): void {
     this.config = config

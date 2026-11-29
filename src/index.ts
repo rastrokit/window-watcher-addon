@@ -1,6 +1,11 @@
 import {
   type AddonContext,
+  type AddonExecuteOperationalActionRequest,
+  type AddonOperationalItem,
+  type AddonOperationalListRequest,
+  type AddonOperationalListResponse,
   type AddonSettingsValues,
+  type AddonVaultScope,
   AppError,
   type CoreConnectionScope,
   Either,
@@ -14,6 +19,10 @@ import {
   type TaskDestinationSetting,
   type WindowRuleSetting,
 } from './rules'
+import {
+  type CapturedWindowSession,
+  WindowSessionStore,
+} from './session-store'
 import {
   type CompletedWindowBlock,
   WindowSessionTracker,
@@ -41,6 +50,8 @@ const DEFAULT_SETTINGS: WatcherSettings = {
   defaultDestination: null,
   rules: [],
 }
+
+const ACTIVE_NOW_ITEM_ID = 'active-window-now'
 
 function isPlainRecord(
   value: object | string | number | boolean | null | undefined,
@@ -128,12 +139,21 @@ function parseSettings(values: AddonSettingsValues): WatcherSettings {
   }
 }
 
+function formatDurationLabel(seconds: number): string {
+  const mins = Math.floor(seconds / 60)
+  const rem = seconds % 60
+  if (mins === 0) return `${rem}s`
+  if (rem === 0) return `${mins} min`
+  return `${mins} min ${rem}s`
+}
+
 export class WindowWatcherAddon implements IAddon {
   private context: AddonContext | null = null
   private pollTimer: NodeJS.Timeout | null = null
   private activeWorkspaceId: string | null = null
   private settings: WatcherSettings = DEFAULT_SETTINGS
   private readonly cleanups: (() => void)[] = []
+  private readonly store = new WindowSessionStore()
   private readonly tracker = new WindowSessionTracker({
     minBlockMinutes: DEFAULT_SETTINGS.minBlockMinutes,
     mergeGapSeconds: DEFAULT_SETTINGS.mergeGapSeconds,
@@ -150,9 +170,27 @@ export class WindowWatcherAddon implements IAddon {
     this.context = context
 
     context.contributions.settings.register(
-      createWindowWatcherSettingsSchema(),
+      () => createWindowWatcherSettingsSchema(),
       {
-        onApply: async ({ values }) => {
+        operationalListProviders: {
+          'window-watcher.active-now': async () =>
+            this.resolveActiveWindowNow(),
+          'window-watcher.recent-sessions': async (request) =>
+            this.resolveRecentSessions(request),
+        },
+        operationalActionHandlers: {
+          'flush-current-block': async (request) =>
+            this.handleFlushCurrentBlock(request),
+          'ignore-app': async (request) => this.handleIgnoreApp(request),
+          'convert-to-entry': async (request) =>
+            this.handleConvertToEntry(request),
+          'dismiss-session': async (request) =>
+            this.handleDismissSession(request),
+        },
+        onApply: async ({ scope, values }) => {
+          if (scope.kind === 'workspace') {
+            this.activeWorkspaceId = scope.workspaceId
+          }
           this.applySettings(parseSettings(values))
           return Either.success(undefined)
         },
@@ -171,7 +209,7 @@ export class WindowWatcherAddon implements IAddon {
     const unsubIdle = context.host.events.on('system:idle', () => {
       const completed = this.tracker.onIdle(Date.now())
       if (completed !== null) {
-        void this.emitSuggestion(completed)
+        void this.handleCompletedBlock(completed)
       }
     })
     this.cleanups.push(unsubIdle)
@@ -197,7 +235,7 @@ export class WindowWatcherAddon implements IAddon {
 
     const flushed = this.tracker.flush(Date.now())
     if (flushed !== null) {
-      void this.emitSuggestion(flushed)
+      void this.handleCompletedBlock(flushed)
     }
 
     for (const cleanup of this.cleanups) {
@@ -206,6 +244,286 @@ export class WindowWatcherAddon implements IAddon {
     this.cleanups.length = 0
     this.context = null
     this.activeWorkspaceId = null
+  }
+
+  async resolveActiveWindowNow(): Promise<
+    Either<AppError, AddonOperationalListResponse>
+  > {
+    const currentBlock = this.tracker.getCurrentBlock()
+    const snapshotResult = await this.reader.readActiveWindow()
+    const liveSnapshot = snapshotResult.isSuccess()
+      ? snapshotResult.success
+      : null
+
+    let appName = ''
+    let windowTitle = ''
+    let durationSeconds = 0
+    let timestamp = new Date().toISOString()
+
+    if (currentBlock !== null) {
+      appName = currentBlock.appName
+      windowTitle = currentBlock.windowTitle
+      durationSeconds = Math.max(
+        0,
+        Math.round((Date.now() - currentBlock.startedAtMs) / 1000),
+      )
+      timestamp = new Date(currentBlock.startedAtMs).toISOString()
+    }
+
+    if (liveSnapshot !== null) {
+      appName = liveSnapshot.appName
+      windowTitle = liveSnapshot.windowTitle
+    }
+
+    if (appName.length === 0) {
+      return Either.success({ items: [], hasMore: false })
+    }
+
+    const ignored = isAppIgnored(appName, this.settings.ignoredApps)
+    const statusLabel = ignored
+      ? 'Ignorado pela lista de privacidade'
+      : `Em foco há ${formatDurationLabel(durationSeconds)}`
+
+    const item: AddonOperationalItem = {
+      itemId: ACTIVE_NOW_ITEM_ID,
+      title:
+        windowTitle.length > 0 ? `${appName} — ${windowTitle}` : appName,
+      subtitle: statusLabel,
+      status: ignored ? 'interrupted' : 'pending',
+      timestamp,
+      durationSeconds,
+      data: { appName, windowTitle },
+      availableActions: ignored
+        ? []
+        : [
+            {
+              id: 'flush-current-block',
+              label: 'Encerrar Bloco Agora',
+              variant: 'default',
+            },
+            {
+              id: 'ignore-app',
+              label: 'Ignorar este App',
+              variant: 'outline',
+            },
+          ],
+    }
+
+    return Either.success({ items: [item], hasMore: false })
+  }
+
+  async resolveRecentSessions(
+    request: AddonOperationalListRequest,
+  ): Promise<Either<AppError, AddonOperationalListResponse>> {
+    const context = this.context
+    if (context === null) {
+      return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
+    }
+
+    const listed = await this.store.list(context, request.scope)
+    if (listed.isFailure()) {
+      return listed.forwardFailure()
+    }
+
+    const items: AddonOperationalItem[] = []
+    for (const session of listed.success) {
+      if (session.status === 'dismissed') continue
+
+      const title =
+        session.windowTitle.length > 0
+          ? `${session.appName} — ${session.windowTitle}`
+          : session.appName
+
+      const actions =
+        session.status === 'pending'
+          ? [
+              {
+                id: 'convert-to-entry',
+                label: 'Transformar em Apontamento',
+                variant: 'default' as const,
+              },
+              {
+                id: 'ignore-app',
+                label: 'Ignorar App',
+                variant: 'outline' as const,
+              },
+              {
+                id: 'dismiss-session',
+                label: 'Descartar',
+                variant: 'destructive' as const,
+              },
+            ]
+          : []
+
+      items.push({
+        itemId: session.itemId,
+        title,
+        subtitle: `Duração: ${formatDurationLabel(session.durationSeconds)}`,
+        status: session.status === 'converted' ? 'resolved' : 'pending',
+        timestamp: new Date(session.startedAtMs).toISOString(),
+        durationSeconds: session.durationSeconds,
+        data: {
+          appName: session.appName,
+          windowTitle: session.windowTitle,
+        },
+        availableActions: actions,
+      })
+    }
+
+    return Either.success({ items, hasMore: false })
+  }
+
+  async handleFlushCurrentBlock(
+    request: AddonExecuteOperationalActionRequest,
+  ): Promise<Either<AppError, void>> {
+    const context = this.context
+    if (context === null) {
+      return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
+    }
+
+    const flushed = this.tracker.flush(Date.now())
+    if (flushed === null) {
+      return Either.success(undefined)
+    }
+
+    return this.persistAndAutoSuggest(context, request.scope, flushed)
+  }
+
+  async handleIgnoreApp(
+    request: AddonExecuteOperationalActionRequest,
+  ): Promise<Either<AppError, void>> {
+    const context = this.context
+    if (context === null) {
+      return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
+    }
+
+    let appToIgnore: string | null = null
+
+    if (request.itemId === ACTIVE_NOW_ITEM_ID) {
+      const current = this.tracker.getCurrentBlock()
+      if (current !== null) {
+        appToIgnore = current.appName
+      }
+
+      if (appToIgnore === null) {
+        const snapshot = await this.reader.readActiveWindow()
+        if (snapshot.isSuccess() && snapshot.success !== null) {
+          appToIgnore = snapshot.success.appName
+        }
+      }
+    }
+
+    if (appToIgnore === null) {
+      const listed = await this.store.list(context, request.scope)
+      if (listed.isFailure()) {
+        return listed.forwardFailure()
+      }
+      const session = listed.success.find(
+        (item) => item.itemId === request.itemId,
+      )
+      if (session !== undefined) {
+        appToIgnore = session.appName
+        await this.store.updateStatus(
+          context,
+          request.scope,
+          session.itemId,
+          'dismissed',
+        )
+      }
+    }
+
+    if (appToIgnore === null || appToIgnore.trim().length === 0) {
+      return Either.failure(AppError.ValidationError('APP_NAME_NOT_RESOLVED'))
+    }
+
+    const normalized = appToIgnore.trim().toLowerCase()
+    if (!this.settings.ignoredApps.includes(normalized)) {
+      this.settings = {
+        ...this.settings,
+        ignoredApps: [...this.settings.ignoredApps, normalized],
+      }
+    }
+
+    return Either.success(undefined)
+  }
+
+  async handleConvertToEntry(
+    request: AddonExecuteOperationalActionRequest,
+  ): Promise<Either<AppError, void>> {
+    const context = this.context
+    if (context === null) {
+      return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
+    }
+
+    const targetTask = parseDestination(request.payload?.['targetTask'])
+    if (targetTask === null) {
+      return Either.failure(
+        AppError.ValidationError('TARGET_TASK_REFERENCE_REQUIRED'),
+      )
+    }
+
+    const listed = await this.store.list(context, request.scope)
+    if (listed.isFailure()) {
+      return listed.forwardFailure()
+    }
+
+    const session = listed.success.find(
+      (item) => item.itemId === request.itemId,
+    )
+    if (session === undefined) {
+      return Either.failure(AppError.NotFound('WINDOW_SESSION_NOT_FOUND'))
+    }
+
+    const block: CompletedWindowBlock = {
+      operationId: session.itemId,
+      appName: session.appName,
+      windowTitle: session.windowTitle,
+      startedAtMs: session.startedAtMs,
+      endedAtMs: session.endedAtMs,
+      durationSeconds: session.durationSeconds,
+    }
+
+    const created = await this.createSuggestionForDestination(
+      context,
+      block,
+      targetTask,
+    )
+    if (created.isFailure()) {
+      return created.forwardFailure()
+    }
+
+    const updated = await this.store.updateStatus(
+      context,
+      request.scope,
+      session.itemId,
+      'converted',
+    )
+    if (updated.isFailure()) {
+      return updated.forwardFailure()
+    }
+
+    return Either.success(undefined)
+  }
+
+  async handleDismissSession(
+    request: AddonExecuteOperationalActionRequest,
+  ): Promise<Either<AppError, void>> {
+    const context = this.context
+    if (context === null) {
+      return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
+    }
+
+    const updated = await this.store.updateStatus(
+      context,
+      request.scope,
+      request.itemId,
+      'dismissed',
+    )
+    if (updated.isFailure()) {
+      return updated.forwardFailure()
+    }
+
+    return Either.success(undefined)
   }
 
   private applySettings(next: WatcherSettings): void {
@@ -275,18 +593,18 @@ export class WindowWatcherAddon implements IAddon {
     ) {
       const completed = this.tracker.recordSample(null, Date.now())
       if (completed !== null) {
-        await this.emitSuggestion(completed)
+        await this.handleCompletedBlock(completed)
       }
       return
     }
 
     const completed = this.tracker.recordSample(snapshot, Date.now())
     if (completed !== null) {
-      await this.emitSuggestion(completed)
+      await this.handleCompletedBlock(completed)
     }
   }
 
-  private async emitSuggestion(
+  private async handleCompletedBlock(
     block: CompletedWindowBlock,
   ): Promise<Either<AppError, void>> {
     const context = this.context
@@ -295,6 +613,15 @@ export class WindowWatcherAddon implements IAddon {
       return Either.failure(AppError.Http(503, 'WATCHER_NOT_READY'))
     }
 
+    const scope: AddonVaultScope = { kind: 'workspace', workspaceId }
+    return this.persistAndAutoSuggest(context, scope, block)
+  }
+
+  private async persistAndAutoSuggest(
+    context: AddonContext,
+    scope: AddonVaultScope,
+    block: CompletedWindowBlock,
+  ): Promise<Either<AppError, void>> {
     const matchedRule = matchWindowRule(
       block.appName,
       block.windowTitle,
@@ -305,11 +632,47 @@ export class WindowWatcherAddon implements IAddon {
         ? matchedRule.destination
         : this.settings.defaultDestination
 
+    const sessionRecord: CapturedWindowSession = {
+      itemId: block.operationId,
+      appName: block.appName,
+      windowTitle: block.windowTitle,
+      startedAtMs: block.startedAtMs,
+      endedAtMs: block.endedAtMs,
+      durationSeconds: block.durationSeconds,
+      status: 'pending',
+    }
+
+    const saved = await this.store.save(context, scope, sessionRecord)
+    if (saved.isFailure()) {
+      return saved.forwardFailure()
+    }
+
     if (destination === null) {
       return Either.success(undefined)
     }
 
-    if (destination.workspaceId !== workspaceId) {
+    const suggested = await this.createSuggestionForDestination(
+      context,
+      block,
+      destination,
+    )
+    if (suggested.isFailure()) {
+      return suggested.forwardFailure()
+    }
+
+    await this.store.updateStatus(context, scope, block.operationId, 'converted')
+    return Either.success(undefined)
+  }
+
+  private async createSuggestionForDestination(
+    context: AddonContext,
+    block: CompletedWindowBlock,
+    destination: TaskDestinationSetting,
+  ): Promise<Either<AppError, void>> {
+    if (
+      this.activeWorkspaceId !== null &&
+      destination.workspaceId !== this.activeWorkspaceId
+    ) {
       return Either.failure(
         AppError.ValidationError('CROSS_WORKSPACE_SUGGESTION_FORBIDDEN'),
       )
