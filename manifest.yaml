@@ -1,0 +1,18 @@
+id: rastro-window-watcher
+name: Window Watcher
+version: 0.1.0
+capabilities:
+  - watcher
+author: Rastro
+shortDescription: Captura local da janela ativa para sugerir blocos de apontamento no fechamento do dia.
+description: Addon oficial gratuito do Rastro que observa a janela ativa localmente, respeita eventos de ociosidade (AFK), agrupa micro-trocas e gera sugestões revisáveis de apontamento.
+sourceUrl: https://github.com/rastrokit/window-watcher-addon
+homepage: https://github.com/rastrokit/window-watcher-addon#readme
+tags:
+  - watcher
+  - window-tracking
+  - afk
+  - productivity
+requiredApiVersion: '>=0.15.0'
+changelog:
+  - Initial release with active window session coalescing, privacy ignore list, and deterministic task rules.
