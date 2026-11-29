@@ -242,6 +242,9 @@ export class WindowWatcherAddon implements IAddon {
 
     let appName = ''
     let windowTitle = ''
+    let processId: number | undefined = undefined
+    let executablePath: string | undefined = undefined
+    let iconDataUrl: string | undefined = undefined
     let durationSeconds = 0
     let timestamp = new Date().toISOString()
 
@@ -258,6 +261,9 @@ export class WindowWatcherAddon implements IAddon {
     if (liveSnapshot !== null) {
       appName = liveSnapshot.appName
       windowTitle = liveSnapshot.windowTitle
+      processId = liveSnapshot.processId
+      executablePath = liveSnapshot.executablePath
+      iconDataUrl = liveSnapshot.iconDataUrl
     }
 
     if (appName.length === 0) {
@@ -265,12 +271,32 @@ export class WindowWatcherAddon implements IAddon {
     }
 
     const ignored = isAppIgnored(appName, this.settings.ignoredApps)
+    const matchedRule = matchWindowRule(
+      appName,
+      windowTitle,
+      this.settings.rules,
+    )
+
     let statusLabel = `Em foco há ${formatDurationLabel(durationSeconds)}`
     if (!this.settings.enabled) {
       statusLabel = 'Captura pausada nas configurações'
     }
     if (ignored) {
       statusLabel = 'Ignorado pela lista de privacidade'
+    }
+
+    const data: Record<string, string | number | boolean> = {
+      appName,
+      windowTitle,
+      platform: process.platform,
+      matchedRule: matchedRule !== null ? matchedRule.name : 'Nenhuma regra',
+      hasIcon: iconDataUrl !== undefined,
+    }
+    if (processId !== undefined) {
+      data['processId'] = processId
+    }
+    if (executablePath !== undefined) {
+      data['executablePath'] = executablePath
     }
 
     const item: AddonOperationalItem = {
@@ -281,7 +307,7 @@ export class WindowWatcherAddon implements IAddon {
       status: ignored || !this.settings.enabled ? 'interrupted' : 'pending',
       timestamp,
       durationSeconds,
-      data: { appName, windowTitle },
+      data,
       availableActions: ignored
         ? []
         : [
