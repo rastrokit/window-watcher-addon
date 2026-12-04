@@ -9,4 +9,6 @@ export default defineConfig({
   dts: true,
   sourcemap: true,
   splitting: false,
+  noExternal: [/.*/],
+  external: ['electron'],
 })
