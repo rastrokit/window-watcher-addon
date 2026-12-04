@@ -7,7 +7,16 @@ import {
 import { describe, expect, it, vi } from 'vitest'
 
 import { WindowWatcherAddon } from '../src/index'
-import type { IActiveWindowReader } from '../src/window-reader'
+import type { IActiveWindowEventWatcher } from '../src/window-event-watcher'
+import type {
+  ActiveWindowSnapshot,
+  IActiveWindowReader,
+} from '../src/window-reader'
+
+const disabledEventWatcher: IActiveWindowEventWatcher = {
+  isSupported: () => false,
+  start: () => () => {},
+}
 
 describe('WindowWatcherAddon operational UI & actions', () => {
   it('registers schema provider and serves active window & recent sessions', async () => {
@@ -108,5 +117,191 @@ describe('WindowWatcherAddon operational UI & actions', () => {
     }
 
     addon.deactivate()
+  })
+
+  it('produces separate timeline blocks when switching windows within the same app', async () => {
+    vi.useFakeTimers()
+    const baseDate = new Date(2026, 10, 30, 10, 0, 0)
+    vi.setSystemTime(baseDate)
+
+    let onRuntimeStateChanged: ((state: string) => void) | null = null
+    let registeredOptions: AddonSettingsRegisterOptions | null = null
+
+    const mockContext = {
+      core: {
+        runtime: {
+          onStateChanged: vi.fn((cb: (state: string) => void) => {
+            onRuntimeStateChanged = cb
+            return () => {}
+          }),
+        },
+        workspaces: {
+          list: vi.fn(async () => Either.success([])),
+        },
+      },
+      contributions: {
+        settings: {
+          register: vi.fn(
+            (
+              _provider: AddonSettingsSchemaProvider,
+              options?: AddonSettingsRegisterOptions,
+            ) => {
+              registeredOptions = options ?? null
+            },
+          ),
+        },
+      },
+      host: {
+        events: {
+          on: vi.fn(() => () => {}),
+        },
+        vault: {
+          getSettings: vi.fn(async () =>
+            Either.success({ revision: 1, values: {} }),
+          ),
+        },
+      },
+    } as unknown as AddonContext
+
+    let activeSnapshot = {
+      appName: 'chrome',
+      windowTitle: 'GitHub PR #42',
+    }
+    const mockReader: IActiveWindowReader = {
+      readActiveWindow: async () => Either.success(activeSnapshot),
+    }
+
+    const addon = new WindowWatcherAddon(
+      mockReader,
+      10_000,
+      disabledEventWatcher,
+    )
+    addon.activate(mockContext)
+    onRuntimeStateChanged!('ready')
+
+    // 60s in Chrome (GitHub)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    // Switch tab/window inside Chrome -> Figma for 60s
+    activeSnapshot = {
+      appName: 'chrome',
+      windowTitle: 'Figma Redesign',
+    }
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    // Switch to VS Code
+    activeSnapshot = {
+      appName: 'Code',
+      windowTitle: 'monitoring.tsx',
+    }
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    const timelineResult =
+      await registeredOptions!.observerTimelineProvider!({
+        scope: { kind: 'workspace', workspaceId: 'ws-1' },
+        date: '2026-11-30',
+      })
+
+    expect(timelineResult.isSuccess()).toBe(true)
+    if (timelineResult.isSuccess()) {
+      const titles = timelineResult.success.items.map((item) => item.title)
+      expect(titles).toEqual([
+        'chrome — GitHub PR #42',
+        'chrome — Figma Redesign',
+        'Code — monitoring.tsx',
+      ])
+    }
+
+    addon.deactivate()
+    vi.useRealTimers()
+  })
+
+  it('captures window switches immediately via OS event-driven watcher without polling', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 10, 30, 14, 0, 0))
+
+    let onRuntimeStateChanged: ((state: string) => void) | null = null
+    let registeredOptions: AddonSettingsRegisterOptions | null = null
+    let emitWindowEvent: ((snapshot: ActiveWindowSnapshot) => void) | null =
+      null
+
+    const mockContext = {
+      core: {
+        runtime: {
+          onStateChanged: vi.fn((cb: (state: string) => void) => {
+            onRuntimeStateChanged = cb
+            return () => {}
+          }),
+        },
+        workspaces: {
+          list: vi.fn(async () => Either.success([])),
+        },
+      },
+      contributions: {
+        settings: {
+          register: vi.fn(
+            (
+              _provider: AddonSettingsSchemaProvider,
+              options?: AddonSettingsRegisterOptions,
+            ) => {
+              registeredOptions = options ?? null
+            },
+          ),
+        },
+      },
+      host: {
+        events: {
+          on: vi.fn(() => () => {}),
+        },
+        vault: {
+          getSettings: vi.fn(async () =>
+            Either.success({ revision: 1, values: {} }),
+          ),
+        },
+      },
+    } as unknown as AddonContext
+
+    const pollSpy = vi.fn(async () => Either.success(null))
+    const mockReader: IActiveWindowReader = { readActiveWindow: pollSpy }
+    const fakeWatcher: IActiveWindowEventWatcher = {
+      isSupported: () => true,
+      start: (cb) => {
+        emitWindowEvent = cb
+        return () => {
+          emitWindowEvent = null
+        }
+      },
+    }
+
+    const addon = new WindowWatcherAddon(mockReader, 10_000, fakeWatcher)
+    addon.activate(mockContext)
+    onRuntimeStateChanged!('ready')
+
+    emitWindowEvent!({ appName: 'Code', windowTitle: 'metric' })
+    await vi.advanceTimersByTimeAsync(45_000)
+
+    emitWindowEvent!({ appName: 'chrome', windowTitle: 'Docs' })
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(pollSpy).not.toHaveBeenCalled()
+
+    const timelineResult =
+      await registeredOptions!.observerTimelineProvider!({
+        scope: { kind: 'workspace', workspaceId: 'ws-1' },
+        date: '2026-11-30',
+      })
+
+    expect(timelineResult.isSuccess()).toBe(true)
+    if (timelineResult.isSuccess()) {
+      expect(timelineResult.success.items.map((item) => item.title)).toEqual([
+        'Code — metric',
+        'chrome — Docs',
+      ])
+    }
+
+    addon.deactivate()
+    vi.useRealTimers()
   })
 })

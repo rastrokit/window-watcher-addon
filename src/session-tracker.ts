@@ -4,6 +4,7 @@ export interface CompletedWindowBlock {
   readonly operationId: string
   readonly appName: string
   readonly windowTitle: string
+  readonly iconDataUrl?: string
   readonly startedAtMs: number
   readonly endedAtMs: number
   readonly durationSeconds: number
@@ -12,11 +13,15 @@ export interface CompletedWindowBlock {
 export interface WindowSessionTrackerConfig {
   readonly minBlockMinutes: number
   readonly mergeGapSeconds: number
+  readonly minTimelineSeconds?: number
 }
+
+const DEFAULT_MIN_TIMELINE_SECONDS = 10
 
 export interface ActiveBlockSnapshot {
   readonly appName: string
   readonly windowTitle: string
+  readonly iconDataUrl?: string
   readonly startedAtMs: number
   readonly lastSeenAtMs: number
 }
@@ -24,6 +29,7 @@ export interface ActiveBlockSnapshot {
 interface ActiveBlockState {
   appName: string
   windowTitle: string
+  iconDataUrl?: string
   startedAtMs: number
   lastSeenAtMs: number
 }
@@ -44,6 +50,7 @@ export class WindowSessionTracker {
     return {
       appName: this.currentBlock.appName,
       windowTitle: this.currentBlock.windowTitle,
+      iconDataUrl: this.currentBlock.iconDataUrl,
       startedAtMs: this.currentBlock.startedAtMs,
       lastSeenAtMs: this.currentBlock.lastSeenAtMs,
     }
@@ -76,6 +83,7 @@ export class WindowSessionTracker {
       this.currentBlock = {
         appName: snapshot.appName,
         windowTitle: snapshot.windowTitle,
+        iconDataUrl: snapshot.iconDataUrl,
         startedAtMs: atMs,
         lastSeenAtMs: atMs,
       }
@@ -88,18 +96,12 @@ export class WindowSessionTracker {
       this.currentBlock.windowTitle === snapshot.windowTitle
 
     if (sameContext) {
-      this.currentBlock.lastSeenAtMs = atMs
-      return null
-    }
-
-    const gapSeconds = Math.round(
-      (atMs - this.currentBlock.lastSeenAtMs) / 1000,
-    )
-    const sameApp =
-      this.currentBlock.appName.toLowerCase() === snapshot.appName.toLowerCase()
-
-    if (sameApp && gapSeconds <= this.config.mergeGapSeconds) {
-      this.currentBlock.windowTitle = snapshot.windowTitle
+      if (
+        this.currentBlock.iconDataUrl === undefined &&
+        snapshot.iconDataUrl !== undefined
+      ) {
+        this.currentBlock.iconDataUrl = snapshot.iconDataUrl
+      }
       this.currentBlock.lastSeenAtMs = atMs
       return null
     }
@@ -108,6 +110,7 @@ export class WindowSessionTracker {
     this.currentBlock = {
       appName: snapshot.appName,
       windowTitle: snapshot.windowTitle,
+      iconDataUrl: snapshot.iconDataUrl,
       startedAtMs: atMs,
       lastSeenAtMs: atMs,
     }
@@ -123,7 +126,11 @@ export class WindowSessionTracker {
       0,
       Math.round((endedAtMs - block.startedAtMs) / 1000),
     )
-    const minSeconds = this.config.minBlockMinutes * 60
+    const minSeconds =
+      this.config.minTimelineSeconds !== undefined
+        ? this.config.minTimelineSeconds
+        : DEFAULT_MIN_TIMELINE_SECONDS
+
     if (durationSeconds < minSeconds) {
       return null
     }
@@ -132,6 +139,9 @@ export class WindowSessionTracker {
       operationId: `window-watcher:${block.startedAtMs}:${endedAtMs}:${block.appName}`,
       appName: block.appName,
       windowTitle: block.windowTitle,
+      ...(block.iconDataUrl !== undefined
+        ? { iconDataUrl: block.iconDataUrl }
+        : {}),
       startedAtMs: block.startedAtMs,
       endedAtMs,
       durationSeconds,

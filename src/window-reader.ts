@@ -15,6 +15,7 @@ export interface ActiveWindowSnapshot {
 
 export interface IActiveWindowReader {
   readActiveWindow(): Promise<Either<AppError, ActiveWindowSnapshot | null>>
+  resolveIconForExecutable?(executablePath: string): Promise<string | null>
 }
 
 const WINDOWS_READ_SCRIPT = [
@@ -129,6 +130,12 @@ export class OsActiveWindowReader implements IActiveWindowReader {
     return Either.failure(
       AppError.ValidationError(`UNSUPPORTED_PLATFORM:${this.platform}`),
     )
+  }
+
+  async resolveIconForExecutable(executablePath: string): Promise<string | null> {
+    if (this.platform !== 'win32') return null
+    if (executablePath.trim().length === 0) return null
+    return this.resolveWindowsIcon(executablePath)
   }
 
   private async readWindows(): Promise<
