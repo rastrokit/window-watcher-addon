@@ -1,4 +1,4 @@
-id: rastro-window-watcher
+id: rastrokit-window-watcher
 name: Window Watcher
 version: 0.2.0
 capabilities:

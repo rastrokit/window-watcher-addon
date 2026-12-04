@@ -1,4 +1,4 @@
-# Window Watcher Addon (`rastro-window-watcher`)
+# Window Watcher Addon (`rastrokit-window-watcher`)
 
 Addon oficial gratuito (**Apache-2.0**) para o **Rastro** (`capabilities: [watcher]`).
 
