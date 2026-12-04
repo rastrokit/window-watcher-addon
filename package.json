@@ -1,6 +1,6 @@
 {
   "name": "@rastrokit/window-watcher-addon",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Official free Rastro watcher addon for active window tracking and assisted daily time-entry suggestions.",
   "author": "Rastro",
