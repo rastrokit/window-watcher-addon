@@ -1,6 +1,6 @@
 id: rastrokit-window-watcher
 name: Window Watcher
-version: 0.2.1
+version: 0.2.2
 capabilities:
   - watcher
 author: Rastro
@@ -14,16 +14,24 @@ tags:
   - window-tracking
   - afk
   - productivity
-downloadUrl: https://github.com/rastrokit/window-watcher-addon/releases/download/v0.2.1/rastrokit-window-watcher-0.2.1.tladdon
+downloadUrl: https://github.com/rastrokit/window-watcher-addon/releases/download/v0.2.2/rastrokit-window-watcher-0.2.2.tladdon
 requiredApiVersion: '>=0.16.0'
 releaseDate: '2026-12-04'
 changelog:
   - Initial release with active window session coalescing, privacy ignore list, and deterministic task rules.
 packages:
-  - version: 0.2.1
+  - version: 0.2.2
     requiredApiVersion: '>=0.16.0'
     releaseDate: '2026-12-04'
+    downloadUrl: https://github.com/rastrokit/window-watcher-addon/releases/download/v0.2.2/rastrokit-window-watcher-0.2.2.tladdon
+    sha256: 48a1003da0dcca15ad4208b514ee20e6f3d700303b573e308ebb204a5b4d85fe
+    size: 480718
+    changelog:
+      - Initial release with active window session coalescing, privacy ignore list, and deterministic task rules.
+  - version: 0.2.1
     downloadUrl: https://github.com/rastrokit/window-watcher-addon/releases/download/v0.2.1/rastrokit-window-watcher-0.2.1.tladdon
+    requiredApiVersion: '>=0.16.0'
+    releaseDate: '2026-12-04'
     sha256: 945e3d15bf46ba026a7ae9e90a2e58e9da84d929923c6def13c923fb6c7a885c
     size: 29493
     changelog:
@@ -37,5 +45,5 @@ packages:
     changelog:
       - Initial release with active window session coalescing, privacy ignore list, and deterministic task rules.
 main: dist/index.js
-sha256: 945e3d15bf46ba026a7ae9e90a2e58e9da84d929923c6def13c923fb6c7a885c
-size: 29493
+sha256: 48a1003da0dcca15ad4208b514ee20e6f3d700303b573e308ebb204a5b4d85fe
+size: 480718
