@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.2.1
+
+### Patch Changes
+
+- 14ebadd: Padroniza o identificador do addon para o namespace oficial da organização (`rastrokit-window-watcher`) para publicação no catálogo.
+
 ## 0.2.0
 
 ### Minor Changes
