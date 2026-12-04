@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.2.2
+
+### Patch Changes
+
+- f6f9236: Empacota `@rastrokit/sdk` diretamente no bundle standalone `dist/index.js` (`noExternal: [/.*/]`) para evitar erro `IMPORT_FAILED` ao carregar o `.tladdon` instalado.
+
 ## 0.2.1
 
 ### Patch Changes
