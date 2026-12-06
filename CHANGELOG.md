@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.0
+
+### Minor Changes
+
+- 2b1dc97: Migrate capability from `watcher` to `observer` in manifest and settings schema and upgrade `@rastrokit/sdk` to `^0.17.0`.
+
 ## 0.2.2
 
 ### Patch Changes
