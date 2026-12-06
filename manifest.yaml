@@ -2,7 +2,7 @@ id: rastrokit-window-watcher
 name: Window Watcher
 version: 0.2.2
 capabilities:
-  - watcher
+  - observer
 author: Rastro
 shortDescription: Captura local da janela ativa para sugerir blocos de apontamento no fechamento do dia.
 description: Addon oficial gratuito do Rastro que observa a janela ativa localmente, respeita eventos de ociosidade (AFK), agrupa micro-trocas e gera sugestões revisáveis de apontamento.

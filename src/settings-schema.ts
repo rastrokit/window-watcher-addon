@@ -30,7 +30,7 @@ const ruleFields: readonly AddonSettingsField[] = [
 
 export function createWindowWatcherTab(): AddonSettingsTab {
   return {
-    id: 'watcher',
+    id: 'observer',
     kind: 'capability',
     label: 'Window Watcher',
     description:
