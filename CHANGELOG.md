@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.1
+
+### Patch Changes
+
+- 20ea477: Upgrade `@rastrokit/sdk` to `^0.18.0`.
+
 ## 0.3.0
 
 ### Minor Changes
