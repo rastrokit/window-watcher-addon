@@ -15,7 +15,7 @@ tags:
   - afk
   - productivity
 downloadUrl: https://github.com/rastrokit/window-watcher-addon/releases/download/v0.3.0/rastrokit-window-watcher-0.3.0.tladdon
-requiredApiVersion: '>=0.17.0'
+requiredApiVersion: '>=0.18.0'
 releaseDate: '2026-12-06'
 changelog:
   - Initial release with active window session coalescing, privacy ignore list, and deterministic task rules.
