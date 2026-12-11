@@ -420,6 +420,7 @@ export class WindowWatcherAddon implements IAddon {
         endedAt: new Date(block.endedAtMs).toISOString(),
         durationSeconds: block.durationSeconds,
         availableActions: [],
+        metadata: { durationMeasured: true },
       })
     }
 
@@ -446,6 +447,7 @@ export class WindowWatcherAddon implements IAddon {
           endedAt: new Date(nowMs).toISOString(),
           durationSeconds,
           availableActions: [],
+          metadata: { isLive: true },
         })
       }
     }
