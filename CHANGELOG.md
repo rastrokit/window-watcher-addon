@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.2
+
+### Patch Changes
+
+- e9dae17: Update @rastrokit/sdk to ^0.19.0 and requiredApiVersion to >=0.19.0.
+
 ## 0.3.1
 
 ### Patch Changes
