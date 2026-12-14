@@ -1,5 +1,12 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.3
+
+### Patch Changes
+
+- 5d5beb3: Atualiza @rastrokit/sdk e
+  equiredApiVersion para >=0.20.0.
+
 ## 0.3.2
 
 ### Patch Changes
