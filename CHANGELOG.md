@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.5
+
+### Patch Changes
+
+- 1aaa91b: Restore Portuguese accents in the full addon description.
+
 ## 0.3.4
 
 ### Patch Changes
