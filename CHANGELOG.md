@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.7
+
+### Patch Changes
+
+- 15bc121: Update @rastrokit/sdk dependency to ^0.22.0.
+
 ## 0.3.6
 
 ### Patch Changes
