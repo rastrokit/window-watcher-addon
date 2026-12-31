@@ -1,5 +1,11 @@
 # @rastrokit/window-watcher-addon
 
+## 0.3.9
+
+### Patch Changes
+
+- 125399c: Fix corrupted accented text in the addon catalog descriptions.
+
 ## 0.3.8
 
 ### Patch Changes
